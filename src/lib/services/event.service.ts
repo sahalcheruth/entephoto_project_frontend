@@ -1,186 +1,66 @@
-import { z } from "zod";
-import { connectToDatabase } from "@/lib/db/mongodb";
-import { EventModel } from "@/models/Event";
-import { EventListItem } from "@/types";
-
-const eventInputSchema = z.object({
-  title: z.string().min(3),
-  date: z.string().datetime(),
-  location: z.string().min(2),
-  createdBy: z.string().min(1),
-});
+// src/lib/services/event.service.ts
 
 export async function listEvents(userId: string) {
-  await connectToDatabase();
+  try {
+    const res = await fetch("http://127.0.0.1:8000/api/weddings/", {
+      cache: "no-store",
+    });
 
-  const query = { createdBy: userId };
+    if (!res.ok) {
+      throw new Error("Failed to fetch events");
+    }
 
-  const events = await EventModel.find(query)
-    .populate("createdBy", "name")
-    .sort({ date: 1 })
-    .lean();
+    const data = await res.json();
 
-  return events.map(
-    (event) =>
-      ({
-        id: event._id.toString(),
-        title: event.title,
-        date: event.date.toISOString(),
-        location: event.location,
-        createdBy: {
-          id: (event.createdBy as any)?._id?.toString?.() ?? userId,
-          name: (event.createdBy as any)?.name ?? "Unknown",
-        },
-      }) satisfies EventListItem,
-  );
+    return data.map((item: any) => ({
+      id: String(item.id),           // ✅ Django ID
+      title: item.name || item.title,
+      date: item.date,
+      location: item.location || "",
+      createdBy: {
+        id: userId,
+        name: "Admin",
+      },
+    }));
+  } catch (err) {
+    console.error("Event fetch error:", err);
+    return [];
+  }
 }
 
-export async function createEvent(input: unknown) {
-  const payload = eventInputSchema.parse(input);
-  await connectToDatabase();
-
-  const event = await EventModel.create({
-    ...payload,
-    date: new Date(payload.date),
+export async function createEvent(data: any) {
+  const res = await fetch("http://127.0.0.1:8000/api/create-wedding/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
   });
 
-  return {
-    id: event._id.toString(),
-    title: event.title,
-    date: event.date.toISOString(),
-    location: event.location,
-    createdBy: {
-      id: event.createdBy.toString(),
-      name: "Assigned User",
-    },
-  } satisfies EventListItem;
+  return res.json();
 }
 
 export async function getEventById(eventId: string) {
-  await connectToDatabase();
-
-  // Validate ObjectId first
-  if (!mongoose.Types.ObjectId.isValid(eventId)) {
-    return "Invalid event ID";
-  }
-
-  const event = await EventModel.findById(eventId)
-    .populate("createdBy", "name")
-    .lean();
-
- if (!event) {
-    return {
-      error: "Event not found",
-    };
-  }
-
-  return {
-    id: event._id.toString(),
-    title: event.title,
-    date: event.date.toISOString(),
-    location: event.location,
-    createdBy: {
-      id: (event.createdBy as any)?._id?.toString?.() ?? "",
-      name: (event.createdBy as any)?.name ?? "Unknown",
-    },
-  } satisfies EventListItem;
+  const res = await fetch(`http://127.0.0.1:8000/api/weddings/${eventId}/`);
+  return res.json();
 }
 
-export async function updateEvent(eventId: string, input: unknown) {
-  const payload = eventInputSchema.partial().parse(input);
-  await connectToDatabase();
-
-  const event = await EventModel.findByIdAndUpdate(
-    eventId,
-    {
-      ...(payload.title ? { title: payload.title } : {}),
-      ...(payload.date ? { date: new Date(payload.date) } : {}),
-      ...(payload.location ? { location: payload.location } : {}),
-      ...(payload.createdBy ? { createdBy: payload.createdBy } : {}),
+export async function updateEvent(eventId: string, data: any) {
+  const res = await fetch(`http://127.0.0.1:8000/api/weddings/${eventId}/`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
     },
-    {
-      new: true,
-    },
-  )
-    .populate("createdBy", "name")
-    .lean();
+    body: JSON.stringify(data),
+  });
 
-  if (!event) {
-    return null;
-  }
-
-  return {
-    id: event._id.toString(),
-    title: event.title,
-    date: event.date.toISOString(),
-    location: event.location,
-    createdBy: {
-      id: (event.createdBy as any)?._id?.toString?.() ?? "",
-      name: (event.createdBy as any)?.name ?? "Unknown",
-    },
-  } satisfies EventListItem;
+  return res.json();
 }
-
-import { PhotoModel } from "@/models/Photo";
-import { FolderModel } from "@/models/Folder";
-import { deleteEventFolderFromCloudinary } from "@/lib/cloudinary-config";
-
-import mongoose from "mongoose";
 
 export async function deleteEvent(eventId: string) {
-  await connectToDatabase();
+  const res = await fetch(`http://127.0.0.1:8000/api/delete-wedding/${eventId}/`, {
+    method: "DELETE",
+  });
 
-  const session = await mongoose.startSession();
-
-  try {
-    session.startTransaction();
-
-    const event = await EventModel.findById(eventId).session(session);
-
-    if (!event) {
-      throw new Error("Event not found");
-    }
-
-    await PhotoModel.deleteMany({ eventId }).session(session);
-
-    await FolderModel.deleteMany({ eventId }).session(session);
-
-    await EventModel.findByIdAndDelete(eventId).session(session);
-
-    await session.commitTransaction();
-
-    // External service after DB success
-    await deleteEventFolderFromCloudinary(eventId);
-
-    return true;
-
-  } catch (error) {
-    await session.abortTransaction();
-
-    console.error("Delete Event Error:", error);
-
-    return false;
-
-  } finally {
-    session.endSession();
-  }
-}
-export async function cleanupExpiredEvents() {
-  await connectToDatabase();
-
-  // Calculate the threshold: 48 hours ago
-  const FORTY_EIGHT_HOURS = 48 * 60 * 60 * 1000;
-  const expirationTime = new Date(Date.now() - FORTY_EIGHT_HOURS);
-
-  // Find events where the event start date was more than 48 hours ago
-  const expiredEvents = await EventModel.find({
-    date: { $lt: expirationTime },
-  }).lean();
-
-  let deletedCount = 0;
-  for (const event of expiredEvents) {
-    await deleteEvent(event._id.toString());
-    deletedCount++;
-  }
-  return deletedCount;
+  return res.json();
 }

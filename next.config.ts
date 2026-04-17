@@ -1,16 +1,16 @@
 import type { NextConfig } from "next";
 
-
 const nextConfig: NextConfig = {
-  // Raise the Server Action body limit to 4 MB as a safety net.
-  // The primary fix is client-side compression (lib/utils/compress-image.ts),
-  // which shrinks images to ~150–700 KB before they hit this limit.
   experimental: {
     serverActions: {
       bodySizeLimit: "4mb",
     },
   },
-   allowedDevOrigins: ['overgreedily-unrecessive-adalyn.ngrok-free.dev'],
+
+  allowedDevOrigins: [
+    "overgreedily-unrecessive-adalyn.ngrok-free.dev",
+  ],
+
   images: {
     remotePatterns: [
       {
@@ -24,6 +24,20 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "res.cloudinary.com",
+      },
+
+      // DJANGO LOCAL MEDIA (IMPORTANT FIX)
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "8000",
+        pathname: "/media/**",
+      },
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "8000",
+        pathname: "/media/**",
       },
     ],
   },

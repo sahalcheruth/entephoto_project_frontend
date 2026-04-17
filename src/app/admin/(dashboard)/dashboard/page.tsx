@@ -211,7 +211,7 @@ export default async function DashboardPage() {
         </Card>
 
         {/* Gallery Folders */}
-        <Card className="border-white/[0.07] bg-white/[0.025]">
+        {/* <Card className="border-white/[0.07] bg-white/[0.025]">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <div>
@@ -266,7 +266,7 @@ export default async function DashboardPage() {
               </div>
             )}
           </CardContent>
-        </Card>
+        </Card> */}
       </section>
 
       {/* ── My Profile Card ── */}

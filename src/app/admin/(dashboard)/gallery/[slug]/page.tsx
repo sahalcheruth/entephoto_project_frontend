@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Images } from "lucide-react";
 import { requireSession } from "@/lib/services/auth.service";
-import { listPhotosByFolder, getFolderMeta } from "@/lib/services/photo.service";
 import { getEventById } from "@/lib/services/event.service";
 import { FolderPhotoGrid } from "@/components/feature-specific/gallery/folder-photo-grid";
 
@@ -16,66 +15,101 @@ export default async function FolderDetailPage({
   searchParams,
 }: FolderPageProps) {
   const session = await requireSession();
+
   const { slug } = await params;
   const { eventId } = await searchParams;
 
-  // slug is the folderId (or "all")
   const folderId = slug;
-
-  // We need an eventId to resolve the "all" pseudo-folder
-  // If none is given in query params we fallback gracefully
   const resolvedEventId = eventId ?? "";
 
-  const [meta, photos, event] = await Promise.all([
-    getFolderMeta(folderId, resolvedEventId).catch(() => null),
-    resolvedEventId || folderId !== "all"
-      ? listPhotosByFolder(folderId, resolvedEventId).catch(() => [])
-      : Promise.resolve([]),
-    resolvedEventId ? getEventById(resolvedEventId).catch(() => null) : Promise.resolve(null),
-  ]);
+  const API_BASE_URL = "http://127.0.0.1:8000";
+
+  const event =
+    resolvedEventId &&
+    (await getEventById(resolvedEventId).catch(() => null));
+
+  let photos: any[] = [];
+
+  try {
+    if (resolvedEventId) {
+      const res = await fetch(
+        `${API_BASE_URL}/api/images/${resolvedEventId}/`,
+        { cache: "no-store" }
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+
+        // ✅ FINAL FIX (NO DOUBLE URL)
+        photos = data
+          .map((img: any) => {
+            let url = img.image;
+
+            if (!url) return null;
+
+            // Only add BASE_URL if it's not already full URL
+            if (!url.startsWith("http")) {
+              url = `${API_BASE_URL}${url}`;
+            }
+
+            return {
+              id: img.id,
+              url,
+            };
+          })
+          .filter(Boolean);
+      }
+    }
+  } catch (err) {
+    console.error("Image fetch error:", err);
+  }
+
+  const meta = {
+    name: "All Photos",
+    photoCount: photos.length,
+    eventId: resolvedEventId,
+  };
 
   if (!meta && folderId !== "all") {
     notFound();
   }
 
-  const folderName = meta?.name ?? "All Photos";
-  const photoCount = meta?.photoCount ?? photos.length;
-  const canonicalEventId = meta?.eventId ?? resolvedEventId;
-  const eventTitle = (event && typeof event !== "string" && !("error" in event)) ? event.title : "event";
+  const folderName = meta.name ?? "All Photos";
+  const photoCount = meta.photoCount ?? photos.length;
+  const canonicalEventId = meta.eventId ?? resolvedEventId;
+
+  const eventTitle =
+    event && typeof event !== "string" && !("error" in event)
+      ? event.title
+      : "event";
 
   return (
     <div className="min-h-screen">
-      {/* ── Breadcrumb ── */}
+      {/* Breadcrumb */}
       <nav className="mb-8 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-        <Link
-          href="/admin/gallery"
-          className="transition-colors hover:text-slate-300"
-        >
+        <Link href="/admin/gallery" className="hover:text-slate-300">
           Gallery
         </Link>
         <ChevronRight size={12} className="text-slate-700" />
         <span className="text-cyan-400">{folderName}</span>
       </nav>
 
-      {/* ── Page Header ── */}
-      <div className="mb-10 flex flex-wrap items-start justify-between gap-6">
-        <div>
-          <h1 className="mb-2 text-5xl font-black tracking-tight text-white">
-            {folderName}
-          </h1>
-          <div className="flex items-center gap-2 text-slate-500">
-            <Images size={14} className="opacity-60" />
-            <span className="text-sm font-medium">
-              {photoCount.toLocaleString()} Photos
-            </span>
-          </div>
+      {/* Header */}
+      <div className="mb-10">
+        <h1 className="text-5xl font-black text-white mb-2">
+          {folderName}
+        </h1>
+
+        <div className="flex items-center gap-2 text-slate-500">
+          <Images size={14} />
+          <span className="text-sm">
+            {photoCount.toLocaleString()} Photos
+          </span>
         </div>
       </div>
 
-      {/* ── Divider ── */}
-      <div className="mb-8 h-px bg-gradient-to-r from-white/10 via-white/5 to-transparent" />
+      <div className="mb-8 h-px bg-white/10" />
 
-      {/* ── Photo Grid (Client Island) ── */}
       <FolderPhotoGrid
         photos={photos}
         folderId={folderId}

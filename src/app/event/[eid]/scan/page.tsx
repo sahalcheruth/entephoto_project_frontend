@@ -1,131 +1,139 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef } from "react";
-import bg from "@/assets/1st.jpg";
+import { useState, useRef } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Camera, Upload, Loader2, X } from "lucide-react"; // Optional icons
 
 export default function FaceScanPage() {
-  const videoRef = useRef(null);
+  const params = useParams();
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    let stream: MediaStream | null = null;
+  const eid = params.eid as string;
 
-    async function startCamera() {
-      // ✅ 1. Ensure browser
-      if (typeof window === "undefined") return;
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-      // ✅ 2. Ensure API exists
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        console.error("Camera API not supported in this browser");
-        return;
-      }
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    setFile(selectedFile);
 
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user" },
-        });
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-      } catch (error: any) {
-        // ✅ 3. Differentiate errors
-        if (error.name === "NotAllowedError") {
-          console.error("Permission denied by user");
-        } else if (error.name === "NotFoundError") {
-          console.error("No camera device found");
-        } else {
-          console.error("Camera error:", error);
-        }
-      }
+    if (selectedFile) {
+      const reader = new FileReader();
+      reader.onloadend = () => setPreview(reader.result as string);
+      reader.readAsDataURL(selectedFile);
+    } else {
+      setPreview(null);
     }
+  };
 
-    startCamera();
+  const scanFace = async () => {
+    if (!file) return;
 
-    return () => {
-      // ✅ 4. Proper cleanup
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
+    try {
+      setLoading(true);
+      const formData = new FormData();
+      formData.append("wedding_id", eid);
+      formData.append("image", file);
+
+      const res = await fetch("http://127.0.0.1:8000/api/scan-face/", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await res.json();
+
+      if (data.matched_images && data.matched_images.length > 0) {
+        const encoded = encodeURIComponent(JSON.stringify(data.matched_images));
+        router.push(`/event/${eid}/gallery/matched?photos=${encoded}`);
+      } else {
+        alert("No matches found. Try a clearer photo!");
       }
-    };
-  }, []);
+    } catch (error) {
+      console.error(error);
+      alert("Something went wrong. Please check your connection.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div
-      className="relative min-h-screen text-white"
-      style={{
-        backgroundImage: `url(${bg.src})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }}
-    >
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6">
+      <div className="w-full max-w-md space-y-8">
+        {/* Header */}
+        <div className="text-center">
+          <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
+            Find Your Photos
+          </h1>
+          <p className="mt-2 text-slate-400">
+            Upload a selfie and we'll find every photo you're in.
+          </p>
+        </div>
 
-      <div className="fixed top-4 left-1/2 z-50 flex w-[95%] max-w-6xl -translate-x-1/2 items-center justify-between rounded-2xl border border-white/20 bg-white/10 px-4 py-2 shadow-lg backdrop-blur-xl sm:w-[85%] sm:px-6 sm:py-3 md:w-[70%] lg:w-[55%]">
-        <Link href="/" className="flex items-center gap-2 cursor-pointer">
-          <img
-            src="/logo.jpeg"
-            className="h-8 w-8 rounded-full object-cover sm:h-10 sm:w-10"
-            alt="Ente photo logo"
+        {/* Upload Card */}
+        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl">
+          {!preview ? (
+            <div 
+              onClick={() => fileInputRef.current?.click()}
+              className="group cursor-pointer border-2 border-dashed border-slate-700 hover:border-cyan-500/50 transition-all rounded-2xl p-10 flex flex-col items-center justify-center bg-slate-800/50"
+            >
+              <div className="bg-cyan-500/10 p-4 rounded-full group-hover:scale-110 transition-transform">
+                <Camera className="w-8 h-8 text-cyan-400" />
+              </div>
+              <p className="mt-4 font-medium text-slate-200">Tap to upload or take a photo</p>
+              <p className="text-sm text-slate-500">JPG, PNG (Max 5MB)</p>
+            </div>
+          ) : (
+            <div className="relative group">
+              <img 
+                src={preview} 
+                alt="Preview" 
+                className="w-full h-64 object-cover rounded-2xl border border-slate-700"
+              />
+              <button 
+                onClick={() => { setFile(null); setPreview(null); }}
+                className="absolute -top-2 -right-2 bg-red-500 p-1.5 rounded-full shadow-lg hover:bg-red-600 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <input 
+            type="file" 
+            ref={fileInputRef}
+            onChange={handleFileChange} 
+            className="hidden" 
+            accept="image/*"
           />
-          <span className="text-sm font-semibold text-white sm:text-base">
-            Ente photo
-          </span>
-        </Link>
 
-        <div className="flex items-center gap-3 sm:gap-5">
-          <div className="hidden h-6 w-px bg-white/20 sm:block"></div>
-          <div className="flex items-center gap-2 text-xs text-red-400 sm:text-sm">
-            <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
-            <span className="hidden sm:inline">Live</span>
-          </div>
+          <button
+            onClick={scanFace}
+            disabled={!file || loading}
+            className={`w-full mt-8 py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-2
+              ${!file || loading 
+                ? "bg-slate-800 text-slate-500 cursor-not-allowed" 
+                : "bg-cyan-500 hover:bg-cyan-400 text-white shadow-lg shadow-cyan-500/20 active:scale-[0.98]"}`}
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Scanning Gallery...
+              </>
+            ) : (
+              <>
+                <Upload className="w-5 h-5" />
+                Find My Photos
+              </>
+            )}
+          </button>
         </div>
-      </div>
 
-      <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 text-center">
-        <h1 className="text-3xl font-semibold sm:text-4xl">
-          Identity Discovery
-        </h1>
-
-        <p className="mb-10 text-sm text-gray-300">
-          Biometric authentication active
+        {/* Footer Info */}
+        <p className="text-center text-xs text-slate-600 uppercase tracking-widest">
+          Powered by yecx Face Recognition
         </p>
-
-        <div className="relative flex h-72 w-72 items-center justify-center sm:h-80 sm:w-80">
-          <div className="absolute h-full w-full rounded-2xl bg-cyan-400/10 blur-2xl"></div>
-
-          <div className="relative flex h-56 w-56 items-center justify-center overflow-hidden rounded-2xl border border-cyan-400/30 bg-black/40 backdrop-blur sm:h-64 sm:w-64">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              className="absolute h-full w-full object-cover"
-            />
-
-            <div className="pointer-events-none absolute h-full w-full">
-              <div className="absolute top-0 left-0 h-8 w-8 border-t-2 border-l-2 border-cyan-400"></div>
-              <div className="absolute top-0 right-0 h-8 w-8 border-t-2 border-r-2 border-cyan-400"></div>
-              <div className="absolute bottom-0 left-0 h-8 w-8 border-b-2 border-l-2 border-cyan-400"></div>
-              <div className="absolute right-0 bottom-0 h-8 w-8 border-r-2 border-b-2 border-cyan-400"></div>
-            </div>
-
-            <div className="z-10 flex gap-3">
-              <div className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></div>
-              <div className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></div>
-              <div className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></div>
-            </div>
-
-            <div className="absolute h-[70%] w-[70%] rounded-lg border border-cyan-400/20 border-dashed"></div>
-          </div>
-
-          <div className="absolute bottom-[-25px] rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs text-cyan-300 backdrop-blur">
-            Align your face to find your moments
-          </div>
-        </div>
-
-        <button className="mt-12 rounded-full bg-gradient-to-r from-pink-500 to-orange-400 px-8 py-3 transition duration-300 hover:scale-105">
-          Start Scan →
-        </button>
       </div>
     </div>
   );

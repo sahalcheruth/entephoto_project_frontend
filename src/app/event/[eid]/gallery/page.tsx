@@ -1,7 +1,6 @@
 import Navbar from "@/components/Navbar";
 import Layout from "@/components/Layout";
 import { Badge } from "@/components/ui/badge";
-import { listPublicFoldersByEvent } from "@/lib/services/folder.service";
 import { PublicGalleryFolders } from "@/components/feature-specific/gallery/public-gallery-folders";
 
 interface GalleryPageProps {
@@ -10,17 +9,61 @@ interface GalleryPageProps {
 
 export default async function GalleryPage({ params }: GalleryPageProps) {
   const { eid } = await params;
-  const result = await listPublicFoldersByEvent(eid);
-  const folders = Array.isArray(result) ? result : result.folders;
+
+  const API_BASE_URL = "http://127.0.0.1:8000";
+
+  let images: any[] = [];
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/images/${eid}/`, {
+      cache: "no-store",
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+
+      images = data
+        .map((img: any) => {
+          let url = img.image;
+
+          if (!url) return null;
+
+          if (!url.startsWith("http")) {
+            url = `${API_BASE_URL}${url}`;
+          }
+
+          return {
+            id: img.id,
+            image: url,
+          };
+        })
+        .filter(Boolean);
+    }
+  } catch (err) {
+    console.error("Public gallery error:", err);
+  }
+
+  // Create fake folder (All Photos)
+  const folders = [
+    {
+      id: "all",
+      title: "All Photos",
+      coverImage:
+        images.length > 0
+          ? images[images.length - 1].image
+          : null,
+      photoCount: images.length,
+    },
+  ];
 
   return (
     <Layout>
       <Navbar />
 
       <div className="mx-auto max-w-6xl px-6 pt-32 pb-24">
-        {/* Header Section */}
+        {/* Header */}
         <div className="mb-16">
-          <Badge variant="outline" className="mb-6 border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[10px] tracking-widest text-cyan-400 uppercase">
+          <Badge className="mb-6 border-cyan-400/30 bg-cyan-400/10 px-3 py-1 text-[10px] tracking-widest text-cyan-400 uppercase">
             Captured Moments
           </Badge>
 
@@ -28,20 +71,28 @@ export default async function GalleryPage({ params }: GalleryPageProps) {
             Memories with you
           </h1>
 
-          <p className="max-w-xl text-lg leading-relaxed text-white/50">
+          <p className="max-w-xl text-lg text-white/50">
             Every smile, every glance, every heartbeat. Framed forever in our digital darkroom.
           </p>
         </div>
 
-        {/* Dynamic Folders Section */}
+        {/* Gallery */}
         <div className="mt-12">
-            {folders.length > 0 ? (
-                <PublicGalleryFolders folders={folders} eventId={eid} />
-            ) : (
-                <div className="py-20 text-center border border-dashed border-white/10 rounded-[40px] bg-white/[0.02]">
-                    <p className="text-white/40 font-medium">No galleries have been published for this event yet.</p>
-                </div>
-            )}
+          {images.length > 0 ? (
+            /* The wrapper below targets all images inside the component.
+               - [&_img]:blur-xl: Applies a heavy, permanent blur.
+               - pointer-events-none: Optional - prevents users from right-clicking/dragging.
+            */
+            <div className="[&_img]:blur-xl [&_img]:select-none overflow-hidden rounded-[40px]">
+              <PublicGalleryFolders folders={folders} eventId={eid} />
+            </div>
+          ) : (
+            <div className="py-20 text-center border border-dashed border-white/10 rounded-[40px] bg-white/[0.02]">
+              <p className="text-white/40 font-medium">
+                No images available for this event yet.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </Layout>

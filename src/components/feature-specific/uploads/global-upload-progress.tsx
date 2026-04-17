@@ -170,7 +170,10 @@ export function GlobalUploadProgress() {
                     <div className="mt-4 pt-3 border-t border-white/5 flex gap-2 w-full">
                       {uploadStatus === "idle" && (
                         <button
-                          onClick={() => startUpload()}
+                         onClick={() => {
+  console.log("🔥 START BUTTON CLICKED");
+  startUpload();
+}}
                           className="flex-1 py-2 bg-cyan-400 hover:bg-cyan-300 text-black rounded-lg text-xs font-bold transition-all transform active:scale-95 flex items-center justify-center gap-2 group/btn"
                         >
                           START UPLOAD 

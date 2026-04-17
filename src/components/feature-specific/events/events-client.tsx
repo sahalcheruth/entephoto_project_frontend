@@ -1,5 +1,6 @@
 "use client";
-
+import { useEffect } from "react";
+import { getWeddings } from "@/lib/api";
 import { useRef, useState } from "react";
 import { Plus, CalendarDays, MapPin, User2, Clock, Search, LayoutGrid, List, Trash2, Loader2, ChevronRight, X, Camera, Copy, Check, Download, ExternalLink } from "lucide-react";
 import QRCode from "react-qr-code";
@@ -7,6 +8,7 @@ import { cn } from "@/lib/utils/cn";
 import { EventListItem } from "@/types";
 import { EventModal } from "./event-modal";
 import { deleteEventAction } from "@/app/admin/(dashboard)/events/event.actions";
+import { deleteWedding } from "@/lib/api";
 
 interface EventsClientProps {
   events: EventListItem[];
@@ -141,7 +143,9 @@ function EventCard({
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <User2 size={12} className="shrink-0 text-slate-600" />
-            <span className="truncate">{event.createdBy.name}</span>
+            <span className="truncate">
+  {event.createdBy?.name || "Admin"}
+</span>
           </div>
         </div>
       </div>
@@ -334,7 +338,9 @@ function ViewEventModal({ event, onClose }: { event: EventListItem | null; onClo
               </div>
               <div className="flex items-center gap-3 text-sm text-slate-300">
                 <User2 size={15} className="text-slate-500 shrink-0" />
-                <span>Created by {event.createdBy.name}</span>
+                <span>
+  Created by {event.createdBy?.name || "Admin"}
+</span>
               </div>
               <div className="flex items-center gap-3 text-sm text-slate-300">
                 <Camera size={15} className="text-slate-500 shrink-0" />
@@ -469,6 +475,19 @@ function DeleteConfirmationModal({
 
 // ── Main Client Component ──────────────────────────────────────────────────────
 export function EventsClient({ events, isAdmin, userId }: EventsClientProps) {
+  const [eventsData, setEventsData] = useState<EventListItem[]>([]);
+  useEffect(() => {
+  const fetchEvents = async () => {
+    try {
+      const data = await getWeddings();
+      setEventsData(data);
+    } catch (err) {
+      console.error("Error:", err);
+    }
+  };
+
+  fetchEvents();
+}, []);
   const [modalOpen, setModalOpen] = useState(false);
   const [viewEvent, setViewEvent] = useState<EventListItem | null>(null);
   const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<EventListItem | null>(null);
@@ -484,7 +503,7 @@ export function EventsClient({ events, isAdmin, userId }: EventsClientProps) {
     { key: "draft", label: "Draft" },
   ];
 
-  const filtered = events.filter((e) => {
+  const filtered = eventsData.filter((e) => {
     const matchSearch =
       e.title.toLowerCase().includes(search.toLowerCase()) ||
       e.location.toLowerCase().includes(search.toLowerCase());
@@ -498,25 +517,32 @@ export function EventsClient({ events, isAdmin, userId }: EventsClientProps) {
   }
 
   async function handleConfirmDelete() {
-    if (!confirmDeleteEvent) return;
-    const id = confirmDeleteEvent.id;
+  if (!confirmDeleteEvent) return;
 
-    setDeleting(id);
-    const result = await deleteEventAction(id);
-    if (result.success) {
-      window.location.reload();
-    } else {
-      alert("error" in result ? result.error : "Failed to delete event.");
-      setDeleting(null);
-      setConfirmDeleteEvent(null);
-    }
+  const id = confirmDeleteEvent.id;
+
+  setDeleting(id);
+
+  try {
+    await deleteWedding(id);
+
+    // ✅ REMOVE FROM UI WITHOUT RELOAD
+    setEventsData(prev => prev.filter(e => e.id !== id));
+
+    setConfirmDeleteEvent(null);
+    setDeleting(null);
+
+  } catch (error) {
+    alert("Delete failed");
+    setDeleting(null);
   }
+}
 
   const counts = {
-    all: events.length,
-    active: events.filter((e) => getDefaultStatus(e) === "active").length,
-    completed: events.filter((e) => getDefaultStatus(e) === "completed").length,
-    draft: events.filter((e) => getDefaultStatus(e) === "draft").length,
+    all: eventsData.length,
+    active: eventsData.filter((e) => getDefaultStatus(e) === "active").length,
+    completed: eventsData.filter((e) => getDefaultStatus(e) === "completed").length,
+    draft: eventsData.filter((e) => getDefaultStatus(e) === "draft").length,
   };
 
   return (

@@ -178,7 +178,7 @@ export function useFileUpload() {
     }
   }
 
-  function addFiles(fileList: FileList | File[]) {
+  function addFiles(fileList: FileList | File[], context?: any) {
     const files = Array.from(fileList);
 
     const nextItems = files.map((file) => {
@@ -212,7 +212,8 @@ export function useFileUpload() {
         file,
         preview,
         progress: 0,
-        status: "queued" as const,
+        status: "queued",
+        context: context || null,
       };
     });
 

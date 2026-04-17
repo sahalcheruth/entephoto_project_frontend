@@ -1,10 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { AlertCircle, ImageIcon, MousePointer2, UploadCloud, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { Progress } from "@/components/ui/progress";
-import { Select } from "@/components/ui/select";
+import { AlertCircle, ImageIcon, UploadCloud, X } from "lucide-react";
+import { useRef, useState, useEffect } from "react";
 import { useGlobalUpload } from "@/hooks/use-global-upload";
 import { EventListItem } from "@/types";
 
@@ -16,31 +14,146 @@ interface UploadWorkspaceProps {
 export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [showWarning, setShowWarning] = useState(events.length === 0);
+  const [showWarning, setShowWarning] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState(events[0]?.id ?? "");
-  const { items, addFiles, removeFile, clearAll, completedCount, isUploading, setUploadContext } = useGlobalUpload();
+  const [skippedFiles, setSkippedFiles] = useState(0);
+
+  const {
+    items,
+    addFiles,
+    removeFile,
+    clearAll,
+    setUploadContext,
+  } = useGlobalUpload();
+
+  // Ensures the global hook knows which event ID to use
+  // as soon as the component loads or the selection changes.
+  useEffect(() => {
+    if (!events || events.length === 0) return;
+
+    const selectedEvent = events.find(
+      (e) => String(e.id) === String(selectedEventId)
+    );
+
+    if (!selectedEvent) {
+      console.log("❌ Selected event not found");
+      return;
+    }
+
+    console.log("✅ Setting upload context:", selectedEvent.id);
+
+    setUploadContext({
+      eventId: String(selectedEvent.id),
+      eventName: selectedEvent.title || "event",
+      uploadedBy: userId,
+    });
+  }, [selectedEventId, events, userId, setUploadContext]);
+
+  useEffect(() => {
+    if (events.length > 0 && (!selectedEventId || selectedEventId === "")) {
+      console.log("🔥 Auto-selecting first event");
+
+      const firstEvent = events[0];
+
+      setSelectedEventId(String(firstEvent.id));
+
+      setUploadContext({
+        eventId: String(firstEvent.id),
+        eventName: firstEvent.title || "event",
+        uploadedBy: userId,
+      });
+    }
+  }, [events]);
+
+  const handleFileAction = (files: FileList | null) => {
+    if (!files) return;
+
+    if (events.length === 0) {
+      setShowWarning(true);
+      return;
+    }
+
+    const selectedEvent = events.find(
+      (e) => String(e.id) === String(selectedEventId)
+    );
+
+    // Filter out duplicates based on name + size + lastModified
+    const existingKeys = new Set(
+      items.map(
+        (item) =>
+          `${item.file.name}-${item.file.size}-${item.file.lastModified}`
+      )
+    );
+
+    const fileArray = Array.from(files);
+    const uniqueFiles = fileArray.filter((file) => {
+      const key = `${file.name}-${file.size}-${file.lastModified}`;
+      return !existingKeys.has(key);
+    });
+
+    const skippedCount = fileArray.length - uniqueFiles.length;
+
+    if (skippedCount > 0) {
+      console.warn(`⚠️ Skipped ${skippedCount} duplicate file(s)`);
+      setSkippedFiles(skippedCount);
+      // Auto-clear the warning after 4 seconds
+      setTimeout(() => setSkippedFiles(0), 4000);
+    }
+
+    if (uniqueFiles.length === 0) return;
+
+    // Convert back to FileList using DataTransfer
+    const dataTransfer = new DataTransfer();
+    uniqueFiles.forEach((f) => dataTransfer.items.add(f));
+
+    addFiles(dataTransfer.files, {
+      eventId: selectedEventId,
+      eventName: selectedEvent?.title || "event",
+      uploadedBy: userId,
+    });
+  };
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-48 sm:pb-32">
       <section className="mb-6 sm:mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6">
         <div>
-          <h2 className="text-2xl sm:text-4xl font-bold text-slate-100 mb-2 sm:mb-3 tracking-tight">Upload Artifacts</h2>
+          <h2 className="text-2xl sm:text-4xl font-bold text-slate-100 mb-2 sm:mb-3 tracking-tight">
+            Upload Artifacts
+          </h2>
           <p className="text-slate-500 max-w-md leading-relaxed">
-            Infuse the gallery with new moments. Select your event and bring your vision into the digital darkroom.
+            Infuse the gallery with new moments. Select your event and bring
+            your vision into the digital darkroom.
           </p>
         </div>
         <div className="md:text-right">
-          <label className="block text-[10px] font-bold uppercase tracking-widest text-cyan-500/80 mb-2">Select Event to Upload</label>
+          <label className="block text-[10px] font-bold uppercase tracking-widest text-cyan-500/80 mb-2">
+            Select Event to Upload
+          </label>
           <div className="relative">
             <select
               value={selectedEventId}
-              onChange={(event) => {
-                const newId = event.target.value;
+              onChange={(e) => {
+                const newId = e.target.value;
+
+                console.log("🟡 Selected Event ID:", newId);
+                console.log("🟡 Events List:", events);
+
                 setSelectedEventId(newId);
-                const selectedEvent = events.find((e) => e.id === newId);
+
+                const selectedEvent = events.find(
+                  (ev) => String(ev.id) === String(newId)
+                );
+
+                if (!selectedEvent) {
+                  console.error("❌ Event not found in list");
+                  return;
+                }
+
+                console.log("✅ Setting upload context:", selectedEvent);
+
                 setUploadContext({
-                  eventId: newId,
-                  eventName: selectedEvent?.title || "event",
+                  eventId: String(selectedEvent.id),
+                  eventName: selectedEvent.title || "event",
                   uploadedBy: userId,
                 });
               }}
@@ -53,7 +166,9 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
                   </option>
                 ))
               ) : (
-                <option value="" className="bg-[#121214]">Create an event first</option>
+                <option value="" className="bg-[#121214]">
+                  Create an event first
+                </option>
               )}
             </select>
             <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none flex flex-col gap-0.5">
@@ -66,11 +181,8 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
 
       <div
         onClick={() => {
-          if (events.length === 0) {
-            setShowWarning(true);
-          } else {
-            inputRef.current?.click();
-          }
+          if (events.length === 0) setShowWarning(true);
+          else inputRef.current?.click();
         }}
         onDragOver={(event) => {
           event.preventDefault();
@@ -80,19 +192,13 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
         onDrop={(event) => {
           event.preventDefault();
           setIsDragging(false);
-          if (events.length === 0) {
-            setShowWarning(true);
-            return;
-          }
-          const selectedEvent = events.find((e) => e.id === selectedEventId);
-          addFiles(event.dataTransfer.files, {
-            eventId: selectedEventId,
-            eventName: selectedEvent?.title || "event",
-            uploadedBy: userId,
-          });
+          handleFileAction(event.dataTransfer.files);
         }}
-        className={`w-full h-52 sm:h-80 border-2 border-dashed rounded-[24px] sm:rounded-[40px] flex flex-col items-center justify-center group transition-all cursor-pointer relative overflow-hidden ${isDragging ? "border-cyan-400 bg-cyan-400/10 scale-[1.02]" : "border-white/10 hover:border-cyan-500/30 bg-gradient-to-b from-white/[0.02] to-transparent"
-          }`}
+        className={`w-full h-52 sm:h-80 border-2 border-dashed rounded-[24px] sm:rounded-[40px] flex flex-col items-center justify-center group transition-all cursor-pointer relative overflow-hidden ${
+          isDragging
+            ? "border-cyan-400 bg-cyan-400/10 scale-[1.02]"
+            : "border-white/10 hover:border-cyan-500/30 bg-gradient-to-b from-white/[0.02] to-transparent"
+        }`}
       >
         <input
           ref={inputRef}
@@ -100,24 +206,20 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
           multiple
           accept="image/jpeg,image/png,image/webp"
           className="hidden"
-          onChange={(event) => {
-            if (event.target.files) {
-              const selectedEvent = events.find((e) => e.id === selectedEventId);
-              addFiles(event.target.files, {
-                eventId: selectedEventId,
-                eventName: selectedEvent?.title || "event",
-                uploadedBy: userId,
-              });
-            }
-          }}
+          onChange={(e) => handleFileAction(e.target.files)}
         />
         <div className="absolute inset-0 bg-cyan-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
         <div className="w-16 h-16 bg-cyan-500/10 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform relative z-10">
           <UploadCloud className="text-cyan-400" size={32} />
         </div>
-        <h3 className="text-base sm:text-xl font-semibold text-slate-200 mb-1 relative z-10">Drag & Drop photos here</h3>
+        <h3 className="text-base sm:text-xl font-semibold text-slate-200 mb-1 relative z-10">
+          Drag & Drop photos here
+        </h3>
         <p className="text-slate-500 text-sm mb-8 relative z-10">
-          or <span className="text-cyan-400 hover:underline">click to browse files</span>
+          or{" "}
+          <span className="text-cyan-400 hover:underline">
+            click to browse files
+          </span>
         </p>
         <div className="flex flex-wrap justify-center gap-4 sm:gap-8 relative z-10">
           <div className="flex items-center gap-2 text-[10px] text-slate-500 font-bold uppercase tracking-widest">
@@ -130,6 +232,14 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
           </div>
         </div>
       </div>
+
+      {/* Duplicate skip warning */}
+      {skippedFiles > 0 && (
+        <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3 text-amber-400 text-xs font-semibold">
+          <AlertCircle size={14} className="shrink-0" />
+          {skippedFiles} duplicate file{skippedFiles > 1 ? "s were" : " was"} skipped — already in the queue.
+        </div>
+      )}
 
       <section className="mt-8 sm:mt-12">
         <div className="flex items-center justify-between mb-6">
@@ -152,18 +262,31 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
               className="relative group bg-white/5 border border-white/5 rounded-[32px] p-2 overflow-hidden transition-all hover:bg-white/[0.08] hover:scale-[1.02]"
             >
               <div className="aspect-square rounded-[26px] overflow-hidden relative mb-3">
-                <img src={item.preview} alt={item.file.name} className="w-full h-full object-cover" />
+                <img
+                  src={item.preview}
+                  alt={item.file.name}
+                  className="w-full h-full object-cover"
+                />
 
                 {item.status === "uploading" && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center flex-col p-4 backdrop-blur-sm">
                     <div className="relative w-20 h-20">
                       <svg className="w-full h-full" viewBox="0 0 100 100">
-                        <circle className="text-white/10 stroke-current" strokeWidth="4" fill="transparent" r="40" cx="50" cy="50" />
+                        <circle
+                          className="text-white/10 stroke-current"
+                          strokeWidth="4"
+                          fill="transparent"
+                          r="40"
+                          cx="50"
+                          cy="50"
+                        />
                         <circle
                           className="text-cyan-400 stroke-current transition-all duration-500"
                           strokeWidth="4"
                           strokeDasharray={2 * Math.PI * 40}
-                          strokeDashoffset={2 * Math.PI * 40 * (1 - (item.progress || 0) / 100)}
+                          strokeDashoffset={
+                            2 * Math.PI * 40 * (1 - (item.progress || 0) / 100)
+                          }
                           strokeLinecap="round"
                           fill="transparent"
                           r="40"
@@ -177,12 +300,15 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
                     </div>
                   </div>
                 )}
+
                 {item.status === "failed" && (
                   <div className="absolute inset-0 bg-rose-500/20 flex items-center justify-center flex-col p-4 backdrop-blur-sm">
                     <div className="w-12 h-12 rounded-full border-2 border-rose-500/50 flex items-center justify-center mb-3">
                       <AlertCircle className="text-rose-500" size={24} />
                     </div>
-                    <p className="text-[10px] font-bold text-rose-100/80 uppercase tracking-tighter text-center">{item.error}</p>
+                    <p className="text-[10px] font-bold text-rose-100/80 uppercase tracking-tighter text-center">
+                      {item.error}
+                    </p>
                   </div>
                 )}
 
@@ -202,15 +328,23 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
               </div>
               <div className="px-3 pb-3">
                 <div className="flex justify-between items-start mb-1">
-                  <p className="text-xs font-semibold text-slate-200 truncate pr-2">{item.file.name}</p>
+                  <p className="text-xs font-semibold text-slate-200 truncate pr-2">
+                    {item.file.name}
+                  </p>
                 </div>
                 <div className="flex justify-between items-center">
                   <p className="text-[10px] text-slate-500 font-medium">
                     {(item.file.size / (1024 * 1024)).toFixed(1)} MB
                   </p>
-                  <span className={`text-[10px] font-bold uppercase tracking-tighter ${item.status === 'completed' ? 'text-cyan-400' :
-                      item.status === 'failed' ? 'text-rose-400' : 'text-slate-500'
-                    }`}>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-tighter ${
+                      item.status === "completed"
+                        ? "text-cyan-400"
+                        : item.status === "failed"
+                        ? "text-rose-400"
+                        : "text-slate-500"
+                    }`}
+                  >
                     {item.status}
                   </span>
                 </div>
@@ -221,16 +355,15 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
       </section>
 
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-8 mt-6">
-          <div className="flex-1 w-full md:w-auto">
-             {items.length > 0 && (
-                 <p className="text-xs text-slate-500 italic">
-                     {items.length} files queued. Click "START UPLOAD" on the widget to begin.
-                 </p>
-             )}
-          </div>
+        <div className="flex-1 w-full md:w-auto">
+          {items.length > 0 && (
+            <p className="text-xs text-slate-500 italic">
+              {items.length} files queued. Click &quot;START UPLOAD&quot; on the widget to begin.
+            </p>
+          )}
+        </div>
       </div>
 
-      {/* Warning Modal for No Events */}
       {showWarning && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -242,9 +375,12 @@ export function UploadWorkspace({ events, userId }: UploadWorkspaceProps) {
               <AlertCircle size={24} className="text-rose-400" />
             </div>
             <div>
-              <h3 className="text-white font-bold text-lg mb-1">No Events Found</h3>
+              <h3 className="text-white font-bold text-lg mb-1">
+                No Events Found
+              </h3>
               <p className="text-slate-400 text-sm leading-relaxed">
-                You need to create an event first before you can upload photos. Please go to your events dashboard to set one up.
+                You need to create an event first before you can upload photos.
+                Please go to your events dashboard to set one up.
               </p>
             </div>
             <div className="mt-2">

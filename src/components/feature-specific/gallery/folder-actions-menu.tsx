@@ -133,7 +133,7 @@ export function FolderActionsMenu({ folderId, folderName }: FolderActionsMenuPro
               <Button
                 type="submit"
                 className="bg-sky-500 hover:bg-sky-600 text-white border-0"
-                disabled={isSubmitting || !newName.trim()}
+                disabled={isSubmitting || !(newName || "").trim()}
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Save changes

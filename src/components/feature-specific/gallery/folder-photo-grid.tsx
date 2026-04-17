@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Camera, Clock, X, ZoomIn, Upload, Loader2 } from "lucide-react";
+import { Camera, X, ZoomIn, Loader2 } from "lucide-react";
 import type { PhotoItem } from "@/lib/services/photo.service";
 import { useGlobalUpload } from "@/hooks/use-global-upload";
 
@@ -15,26 +14,27 @@ interface FolderPhotoGridProps {
   userId: string;
 }
 
-export function FolderPhotoGrid({ photos, folderId, eventId, eventTitle, userId }: FolderPhotoGridProps) {
+export function FolderPhotoGrid({
+  photos,
+  folderId,
+  eventId,
+  eventTitle,
+  userId,
+}: FolderPhotoGridProps) {
   const router = useRouter();
   const [lightbox, setLightbox] = useState<PhotoItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { items, addFiles, removeFile, clearAll, completedCount, isUploading } = useGlobalUpload();
+  const { items, addFiles, removeFile, completedCount } =
+    useGlobalUpload();
 
-  // ─── Refresh after upload ──────────────────────────────────────
   const lastCompletedRef = useRef(0);
-  useState(() => {
-    // Sync initial count
-    lastCompletedRef.current = completedCount;
-  });
 
   if (completedCount > lastCompletedRef.current) {
     lastCompletedRef.current = completedCount;
     router.refresh();
   }
 
-  // ─── Upload Handler ────────────────────────────────────────────
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       addFiles(e.target.files, {
@@ -49,7 +49,7 @@ export function FolderPhotoGrid({ photos, folderId, eventId, eventTitle, userId 
 
   return (
     <div>
-      {/* ── Upload Bar ── */}
+      {/* Upload */}
       {folderId !== "all" && (
         <div className="mb-8 flex items-center gap-3">
           <input
@@ -63,7 +63,7 @@ export function FolderPhotoGrid({ photos, folderId, eventId, eventTitle, userId 
           />
           <label
             htmlFor="photo-upload-input"
-            className="flex cursor-pointer items-center gap-2 rounded-2xl bg-cyan-400 px-6 py-3 text-sm font-bold text-black shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-all hover:bg-cyan-300 hover:shadow-[0_0_32px_rgba(34,211,238,0.5)] active:scale-95"
+            className="flex cursor-pointer items-center gap-2 rounded-2xl bg-cyan-400 px-6 py-3 text-sm font-bold text-black hover:bg-cyan-300"
           >
             <Camera size={16} />
             ADD TO FOLDER
@@ -71,78 +71,83 @@ export function FolderPhotoGrid({ photos, folderId, eventId, eventTitle, userId 
         </div>
       )}
 
-      {/* ── Photo Grid ── */}
+      {/* Empty */}
       {photos.length === 0 && items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-4 rounded-[32px] border border-white/5 bg-white/[0.02] py-24 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white/5">
-            <Camera size={36} className="text-slate-600" />
-          </div>
-          <p className="text-lg font-semibold text-slate-500">No photos yet</p>
-          <p className="text-sm text-slate-600">
-            {folderId === "all" 
-              ? "This event's gallery is currently empty." 
-              : "Upload the first photo to this folder using the button above."}
+          <Camera size={36} className="text-slate-600" />
+          <p className="text-lg font-semibold text-slate-500">
+            No photos yet
           </p>
         </div>
       ) : (
         <div className="columns-2 gap-4 md:columns-3 lg:columns-4">
-          {/* Ongoing uploads */}
+          {/* Upload Queue */}
           {items.map((item) => {
             if (item.status === "completed") return null;
+
             return (
-              <div key={item.id} className="group relative mb-4 break-inside-avoid overflow-hidden rounded-[20px] border border-white/5 bg-[#141416]">
-                <img src={item.preview} className="w-full object-cover opacity-60" alt="Queue upload item" />
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40">
+              <div
+                key={item.id}
+                className="relative mb-4 overflow-hidden rounded-[20px] border border-white/5"
+              >
+                <img
+                  src={item.preview}
+                  className="w-full object-cover opacity-60"
+                  alt="upload"
+                />
+
+                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
                   {item.status === "uploading" ? (
-                    <>
-                      <Loader2 size={32} className="text-cyan-400 animate-spin mb-2" />
-                      <span className="text-sm font-bold text-white">{item.progress}%</span>
-                    </>
-                  ) : item.status === "failed" ? (
-                    <>
-                      <X size={32} className="text-rose-400 mb-2" />
-                      <span className="text-[10px] font-bold text-rose-400 text-center px-2 uppercase">{item.error}</span>
-                    </>
+                    <Loader2 className="animate-spin text-cyan-400" />
                   ) : (
-                    <span className="text-xs font-bold text-slate-300 uppercase">Queued</span>
+                    <X className="text-rose-400" />
                   )}
                 </div>
-                {item.status !== "uploading" && (
-                  <button onClick={() => removeFile(item.id)} className="absolute top-2 right-2 bg-black/60 rounded-full p-2 text-white hover:bg-rose-500">
-                    <X size={14} />
-                  </button>
-                )}
+
+                <button
+                  onClick={() => removeFile(item.id)}
+                  className="absolute top-2 right-2 bg-black/60 p-2 text-white rounded-full"
+                >
+                  <X size={14} />
+                </button>
               </div>
             );
           })}
 
-          {/* Existing photos */}
+          {/* Photos */}
           {photos.map((photo) => {
+            const safeUrl = photo?.url || "";
+
             return (
               <div
                 key={photo.id}
-                className="group relative mb-4 break-inside-avoid overflow-hidden rounded-[20px] border border-white/5 bg-[#141416] transition-all duration-300 hover:scale-[1.02] hover:border-white/10"
+                className="group relative mb-4 overflow-hidden rounded-[20px] border border-white/5"
               >
-                {/* Photo */}
                 <div className="relative">
-                  <Image
-                    src={photo.url}
-                    alt="Gallery photo"
-                    width={400}
-                    height={400}
-                    className="w-full object-cover"
-                    style={{ display: "block" }}
-                  />
-
-                  {/* Hover Overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button
+                  {safeUrl ? (
+                    <img
+                      src={safeUrl}
+                      alt="Gallery photo"
+                      className="w-full object-cover cursor-pointer"
                       onClick={() => setLightbox(photo)}
-                      className="rounded-full bg-white/20 p-3 backdrop-blur-sm transition-transform hover:scale-110"
-                    >
-                      <ZoomIn size={20} className="text-white" />
-                    </button>
-                  </div>
+                    />
+                  ) : (
+                    <div className="h-[200px] flex items-center justify-center text-slate-500">
+                      No Image
+                    </div>
+                  )}
+
+                  {/* Hover */}
+                  {safeUrl && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition">
+                      <button
+                        onClick={() => setLightbox(photo)}
+                        className="bg-white/20 p-3 rounded-full"
+                      >
+                        <ZoomIn size={20} className="text-white" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -150,30 +155,24 @@ export function FolderPhotoGrid({ photos, folderId, eventId, eventTitle, userId 
         </div>
       )}
 
-      {/* ── Lightbox ── */}
-      {lightbox && (
+      {/* Lightbox */}
+      {lightbox?.url && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
           onClick={() => setLightbox(null)}
         >
           <button
-            className="absolute right-6 top-6 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+            className="absolute top-6 right-6 text-white"
             onClick={() => setLightbox(null)}
           >
             <X size={20} />
           </button>
 
-          <div
-            className="relative max-h-[90vh] max-w-[90vw]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Image
+          <div onClick={(e) => e.stopPropagation()}>
+            <img
               src={lightbox.url}
-              alt="Gallery photo"
-              width={1200}
-              height={1200}
-              className="max-h-[90vh] w-auto rounded-2xl object-contain shadow-2xl"
-              priority
+              alt="preview"
+              className="max-h-[90vh] object-contain"
             />
           </div>
         </div>
